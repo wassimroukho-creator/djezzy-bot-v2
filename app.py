@@ -1,73 +1,45 @@
-import requests
 from flask import Flask, request
+import requests
 
 app = Flask(__name__)
 
-# التوكن تاع صفحتك في فيسبوك
-PAGE_TOKEN = "EAA5kZCav1o6QBQonzyNAOMjD1z0tgqDvqrDhmbAr1bc6INZCaePkOXkeZACsd0q0Wbvvzv3PJELP6eJ0udzal3u61UHrvWt0xF4rIxEVKD2ZCFyZAzkGtDgBNa230aVq91HIDkvUu5W6liFldjvKVr2kchcAFJps8wmXoYu0JFH7QGeIqWhf0XgK07V8NgctxZCW8VYQZDZD"
-
-# الهيدرز باش جيزي تحسبنا تيليفون أندرويد
-HEADERS = {
-    'User-Agent': 'Mozilla/5.0 (Linux; Android 10; SM-G981B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/80.0.3987.162 Mobile Safari/537.36',
-    'Content-Type': 'application/json',
-    'Language': 'ar'
-}
-
-def get_user_name(user_id):
-    """جلب اسم المستخدم من فيسبوك"""
-    try:
-        url = f"https://graph.facebook.com/{user_id}?fields=first_name&access_token={PAGE_TOKEN}"
-        res = requests.get(url).json()
-        return res.get('first_name', 'خويا')
-    except:
-        return "خويا"
+# التوكن الجديدة تاعك
+PAGE_ACCESS_TOKEN = "EAAM2W0FQZBBwBQry0S0MMFw63b8nODQQZBQ98zJRm50xmcesI7vZCGtyFqZBHOSyOw961QQVNf9IsUVfng21HaX3ZCtZCd9UgXA5zAZAIkSgVDwFZCj8RySvNEthiOFmbVGOxvv3n5Ugupre512ZBwEx1o1njeIeb0gNheEk9YGNUM9kZCtktROCbo4OAXPXI7NpPubkZCfAHKjAx9ZBtIbXXMIwmptmA23FZAfn3"
+# كلمة السر للربط (حطها في فيسبوك)
+VERIFY_TOKEN = "wasim_djezzy_token"
 
 @app.route('/webhook', methods=['GET'])
 def verify():
-    if request.args.get("hub.verify_token") == "wassim_bot_2026":
-        return request.args.get("hub.challenge")
-    return "Forbidden", 403
+    # التحقق من الـ Webhook عند الربط لأول مرة
+    if request.args.get("hub.mode") == "subscribe" and request.args.get("hub.challenge"):
+        if not request.args.get("hub.verify_token") == VERIFY_TOKEN:
+            return "Verification token mismatch", 403
+        return request.args.get("hub.challenge"), 200
+    return "Hello world", 200
 
 @app.route('/webhook', methods=['POST'])
-def handle():
-    data = request.json
-    try:
-        if 'entry' in data and 'messaging' in data['entry'][0]:
-            entry = data['entry'][0]['messaging'][0]
-            sender_id = entry['sender']['id']
-            msg = entry['message'].get('text', '').strip()
-            
-            user_name = get_user_name(sender_id)
+def webhook():
+    data = request.get_json()
+    if data["object"] == "page":
+        for entry in data["entry"]:
+            for messaging_event in entry["messaging"]:
+                if messaging_event.get("message"):
+                    sender_id = messaging_event["sender"]["id"]
+                    message_text = messaging_event["message"].get("text")
+                    
+                    # الرد التلقائي
+                    if message_text:
+                        send_message(sender_id, f"يا وسيم، البوت بـ Python راهو خدام! استلمت: {message_text}")
+    return "ok", 200
 
-            if msg.startswith('07') and len(msg) == 10:
-                send_fb_msg(sender_id, f"⏳ راني نطلبلك في الكود من جيزي يا {user_name}، استنى شوية...")
-                try:
-                    url = "https://api.djezzy.dz/api/v2/login/otp"
-                    res = requests.post(url, json={"msisdn": msg}, headers=HEADERS, timeout=30)
-                    if res.status_code in [200, 201]:
-                        send_fb_msg(sender_id, "✅ جيزي بعتتلك الكود في SMS! ابعثو هنا ضرك.")
-                    else:
-                        send_fb_msg(sender_id, "⚠️ جيزي رفضت الطلب، عاود جرب بعد قليل.")
-                except:
-                    send_fb_msg(sender_id, "❌ كاين ضغط على السيرفر، عاود جرب بعد ثواني.")
+def send_message(recipient_id, message_text):
+    params = {"access_token": PAGE_ACCESS_TOKEN}
+    headers = {"Content-Type": "application/json"}
+    data = {
+        "recipient": {"id": recipient_id},
+        "message": {"text": message_text}
+    }
+    r = requests.post("https://graph.facebook.com/v12.0/me/messages", params=params, headers=headers, json=data)
 
-            elif len(msg) == 6 and msg.isdigit():
-                send_fb_msg(sender_id, f"اصبر {user_name} شوية وتوصلك 2 جيغا ☺️")
-                try:
-                    url = "https://api.djezzy.dz/api/v2/walk-and-win/claim"
-                    res = requests.post(url, json={"otp": msg, "steps": 10000}, headers=HEADERS, timeout=30)
-                    if res.status_code == 200:
-                        send_fb_msg(sender_id, f"✅ مبروك يا {user_name}! الهدية تكتيفات بنجاح.")
-                    else:
-                        send_fb_msg(sender_id, "❌ الكود غلط أو انتهت صلاحيته.")
-                except:
-                    send_fb_msg(sender_id, "❌ فشلت العملية، عاود اطلب كود جديد.")
-            else:
-                send_fb_msg(sender_id, f"مرحبا بيك {user_name}! ارسل رقمك الخاص بـ جيزي! 🙂")
-    except:
-        pass
-    return "OK", 200
-
-def send_fb_msg(recipient_id, text):
-    url = f"https://graph.facebook.com/v14.0/me/messages?access_token={PAGE_TOKEN}"
-    requests.post(url, json={"recipient": {"id": recipient_id}, "message": {"text": text}})
+if __name__ == "__main__":
+    app.run(port=5000)
